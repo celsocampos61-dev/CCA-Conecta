@@ -1,0 +1,104 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CCA Conecta</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+    <!-- Tela inicial -->
+    <section id="tela-inicial">
+        <header class="cabecalho-inicial">
+            <img src="assets/images/avatar-cca.png"
+                 alt="Avatar CCA Conecta" class="avatar">
+
+            <div class="marca">
+                <h1>CCA <span>Conecta</span></h1>
+                <p>Seu assistente inteligente</p>
+            </div>
+
+            <img src="assets/images/selo-40-anos.png"
+                 alt="CCA Propaganda 40 anos" class="selo">
+        </header>
+
+        <main class="recepcao">
+            <h2>Vamos impulsionar os negócios da sua empresa?</h2>
+            <p>Conheça nossas soluções de comunicação e marketing.</p>
+
+            <form id="form-inicial" class="campo-mensagem">
+                <input type="text" id="mensagem-inicial"
+                       aria-label="Sua primeira pergunta"
+                       placeholder="Digite sua pergunta para o CCA Conecta..."
+                       autocomplete="off" required>
+                <button type="submit" aria-label="Enviar mensagem">
+                    &#10148;
+                </button>
+            </form>
+
+            <p class="aviso">Versão demonstrativa com respostas simuladas.</p>
+        </main>
+
+        <footer>
+            <p>A comunicação evolui. A CCA também.</p>
+            <p>CCA Propaganda • 40 anos</p>
+        </footer>
+    </section>
+
+    <!-- Tela de conversação -->
+    <section id="tela-chat" hidden>
+        <header class="cabecalho-chat">
+            <img src="assets/images/avatar-cca.png"
+                 alt="Avatar CCA Conecta" class="avatar">
+
+            <div class="marca">
+                <h2>CCA <span>Conecta</span></h2>
+                <p>Seu assistente inteligente</p>
+            </div>
+
+            <img src="assets/images/selo-40-anos.png"
+                 alt="CCA Propaganda 40 anos" class="selo">
+        </header>
+
+        <nav class="controles-chat" aria-label="Controle de conversas">
+            <button type="button" id="nova-conversa">
+                Nova conversa
+            </button>
+            <button type="button" id="historico">
+                Histórico
+            </button>
+        </nav>
+
+        <section id="lista-conversas" hidden
+                 aria-label="Conversas anteriores">
+        </section>
+
+        <main class="area-chat">
+            <div id="conversa" role="log"
+                 aria-live="polite"
+                 aria-label="Mensagens da conversa">
+            </div>
+
+            <p id="digitando" role="status" hidden>
+                CCA Conecta está digitando...
+            </p>
+        </main>
+
+        <form id="form-chat" class="campo-mensagem">
+            <input type="text" id="mensagem-chat"
+                   aria-label="Sua mensagem"
+                   placeholder="Digite sua pergunta..."
+                   autocomplete="off" required>
+            <button type="submit" aria-label="Enviar mensagem">
+                &#10148;
+            </button>
+        </form>
+
+        <p class="aviso">Versão demonstrativa com respostas simuladas.</p>
+    </section>
+
+    <script src="js/script.js"></script>
+</body>
+</html>
