@@ -2,7 +2,7 @@
 // CCA Conecta — Versão acadêmica SENAI
 
 // 1. Identificação dos elementos da interface
-const telaInicial = document.getElementById("tela-inicial");
+const telaInicial = document.getElementById("tela-inicial")
 const telaChat = document.getElementById("tela-chat");
 const formInicial = document.getElementById("form-inicial");
 const formChat = document.getElementById("form-chat");
