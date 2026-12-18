@@ -1,0 +1,4 @@
+# Proteção de credenciais
+.env
+.env.*
+!.env.example
