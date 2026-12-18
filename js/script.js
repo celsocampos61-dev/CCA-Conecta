@@ -1,3 +1,4 @@
+
 // CCA Conecta — Versão acadêmica SENAI
 
 // 1. Identificação dos elementos da interface
@@ -15,22 +16,28 @@ const botaoNova = document.getElementById("nova-conversa");
 const botaoHistorico = document.getElementById("historico");
 
 const chave = "cca-conecta-senai-v1";
+const speechRegion = "canadacentral";
 
 let conversas = [];
 let conversaAtual = null;
 let processando = false;
-
-// Configuração do Azure Speech Services
-
-const speechRegion = "canadacentral";
-
-let speechChave = localStorage.getItem("azure-speech-key") || "";
 let reconhecendoVoz = false;
 
-document.querySelectorAll(".aviso").forEach(aviso => {
-    aviso.textContent =
-        "Versão acadêmica com inteligência artificial — Azure OpenAI.";
-});
+let enderecoAudio = null;
+let versaoAudio = 0;
+
+// Controle de reprodução da última resposta
+
+const controleAudio = document.createElement("audio");
+
+controleAudio.controls = true;
+controleAudio.hidden = true;
+controleAudio.style.maxWidth = "95%";
+controleAudio.setAttribute("aria-label", "Áudio da última resposta");
+
+const statusAudio = document.getElementById("status-voz-chat");
+
+statusAudio.insertAdjacentElement("afterend", controleAudio);
 
 
 // 2. Armazenamento e recuperação do histórico
@@ -46,7 +53,6 @@ function carregarHistorico() {
                 item => item.id === dados.atual
             ) || null;
         }
-
     } catch (erro) {
         console.warn("Não foi possível recuperar o histórico.", erro);
     }
@@ -58,13 +64,8 @@ function salvarHistorico() {
             conversas: conversas,
             atual: conversaAtual ? conversaAtual.id : null
         }));
-
     } catch (erro) {
-        console.warn("Histórico indisponível.", erro);
-
-        document.querySelectorAll(".aviso").forEach(aviso => {
-            aviso.textContent = "Histórico local indisponível.";
-        });
+        console.warn("Histórico local indisponível.", erro);
     }
 }
 
@@ -86,7 +87,18 @@ function mostrarInicio() {
 }
 
 
-// 4. Criação e apresentação das mensagens
+// 4. Tratamento e apresentação das mensagens
+
+function limparTexto(texto) {
+    return texto
+        .replace(/\*\*/g, "")
+        .replace(/\*/g, "")
+        .replace(/__/g, "")
+        .replace(/`/g, "")
+        .replace(/^#{1,6}\s+/gm, "")
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .trim();
+}
 
 function obterHorario() {
     return new Date().toLocaleTimeString("pt-BR", {
@@ -101,7 +113,10 @@ function exibirMensagem(mensagem) {
     balao.className = "mensagem mensagem-" + mensagem.tipo;
 
     const texto = document.createElement("div");
-    texto.textContent = mensagem.texto;
+
+    texto.textContent = mensagem.tipo === "assistente"
+        ? limparTexto(mensagem.texto)
+        : mensagem.texto;
 
     const horario = document.createElement("span");
     horario.className = "horario";
@@ -200,6 +215,8 @@ async function enviarMensagem(pergunta) {
         return;
     }
 
+    pararAudio();
+
     if (!conversaAtual) {
         criarConversa(pergunta);
     }
@@ -223,13 +240,13 @@ async function enviarMensagem(pergunta) {
             throw new Error("Resposta vazia.");
         }
 
-        adicionarMensagem(resposta, "assistente");
+        const respostaLimpa = limparTexto(resposta);
 
-        digitando.hidden = true;
+        adicionarMensagem(respostaLimpa, "assistente");
 
-        // Reprodução da resposta em áudio
+        // O áudio não bloqueia o envio de novas mensagens.
 
-        await falarResposta(resposta);
+        falarResposta(respostaLimpa);
 
     } catch (erro) {
 
@@ -274,14 +291,15 @@ formChat.addEventListener("submit", evento => {
 });
 
 
-// 9. Nova conversa sem apagar as anteriores
+// 9. Nova conversa
 
 botaoNova.addEventListener("click", () => {
 
     if (processando || reconhecendoVoz) return;
 
-    conversaAtual = null;
+    pararAudio();
 
+    conversaAtual = null;
     conversa.replaceChildren();
     campoChat.value = "";
 
@@ -314,6 +332,8 @@ botaoHistorico.addEventListener("click", () => {
 
             if (processando || reconhecendoVoz) return;
 
+            pararAudio();
+
             conversaAtual = item;
             listaConversas.hidden = true;
 
@@ -329,35 +349,7 @@ botaoHistorico.addEventListener("click", () => {
 });
 
 
-// 11. Armazenamento local da chave do Azure Speech
-
-const formularioVoz = document.getElementById("form-azure");
-
-function capturarChaveVoz() {
-
-    const campo = document.getElementById("chave-speech");
-
-    if (campo && campo.value.trim()) {
-
-        speechChave = campo.value.trim();
-
-        localStorage.setItem(
-            "azure-speech-key",
-            speechChave
-        );
-
-        campo.value = "";
-    }
-}
-
-formularioVoz.addEventListener(
-    "submit",
-    capturarChaveVoz,
-    true
-);
-
-
-// 12. Reconhecimento de fala — Speech-to-Text
+// 11. Reconhecimento de fala — Speech-to-Text
 
 function reconhecerFala(campo, status) {
 
@@ -373,8 +365,12 @@ function reconhecerFala(campo, status) {
         return;
     }
 
+    pararAudio();
+
     let reconhecedor;
     let audio;
+    let timer;
+    let encerrado = false;
 
     reconhecendoVoz = true;
 
@@ -384,6 +380,11 @@ function reconhecerFala(campo, status) {
     status.textContent = "Ouvindo... Pode falar.";
 
     function finalizar(mensagem) {
+
+        if (encerrado) return;
+
+        encerrado = true;
+        clearTimeout(timer);
 
         try {
             if (reconhecedor) reconhecedor.close();
@@ -418,9 +419,15 @@ function reconhecerFala(campo, status) {
             audio
         );
 
+        timer = setTimeout(() => {
+            finalizar("Tempo de escuta encerrado. Tente novamente.");
+        }, 45000);
+
         reconhecedor.recognizeOnceAsync(
 
             resultado => {
+
+                if (encerrado) return;
 
                 if (
                     resultado.reason ===
@@ -430,7 +437,7 @@ function reconhecerFala(campo, status) {
                     campo.value = resultado.text;
 
                     finalizar(
-                        "Fala reconhecida. Confira o texto."
+                        "Fala reconhecida. Confira e envie o texto."
                     );
 
                 } else if (
@@ -495,109 +502,179 @@ document.getElementById("microfone-chat")
     });
 
 
+// 12. Controle da reprodução de áudio
+
+function pararAudio() {
+
+    versaoAudio++;
+
+    controleAudio.pause();
+    controleAudio.removeAttribute("src");
+    controleAudio.load();
+    controleAudio.hidden = true;
+
+    if (enderecoAudio) {
+        URL.revokeObjectURL(enderecoAudio);
+        enderecoAudio = null;
+    }
+
+    statusAudio.hidden = true;
+    statusAudio.textContent = "";
+}
+
+controleAudio.addEventListener("playing", () => {
+    if (controleAudio.hidden) return;
+    statusAudio.hidden = false;
+    statusAudio.textContent = "Reproduzindo resposta...";
+});
+
+controleAudio.addEventListener("pause", () => {
+    if (controleAudio.hidden || controleAudio.ended) return;
+    statusAudio.textContent = "Áudio pausado.";
+});
+
+controleAudio.addEventListener("ended", () => {
+    if (controleAudio.hidden) return;
+    statusAudio.textContent =
+        "Áudio concluído. Você pode ouvir novamente.";
+});
+
+controleAudio.addEventListener("error", () => {
+    if (controleAudio.hidden) return;
+    statusAudio.textContent =
+        "Não foi possível reproduzir o áudio.";
+});
+
+
 // 13. Síntese de voz — Text-to-Speech
 
 function falarResposta(texto) {
 
-    if (!speechChave) {
-        alert("Chave do Azure Speech não configurada.");
-        return Promise.resolve();
+    pararAudio();
+
+    const identificador = versaoAudio;
+
+    statusAudio.hidden = false;
+
+    if (!speechChave || typeof SpeechSDK === "undefined") {
+        statusAudio.textContent =
+            "Áudio indisponível. A resposta escrita está disponível.";
+        return;
     }
 
-    if (typeof SpeechSDK === "undefined") {
-        alert("Biblioteca Azure Speech não carregada.");
-        return Promise.resolve();
-    }
+    statusAudio.textContent = "Preparando resposta em áudio...";
 
-    return new Promise(resolve => {
+    let sintetizador;
+    let timer;
+    let encerrado = false;
 
-        let sintetizador;
-        let player;
-        let timer;
-        let encerrado = false;
+    function finalizar() {
 
-        const status =
-            document.getElementById("status-voz-chat");
+        if (encerrado) return false;
 
-        status.hidden = false;
-        status.textContent = "Preparando resposta em áudio...";
+        encerrado = true;
 
-        function finalizar(mensagem) {
-
-            if (encerrado) return;
-
-            encerrado = true;
-
-            clearTimeout(timer);
-
-            try {
-                if (sintetizador) sintetizador.close();
-            } catch (_) {}
-
-            try {
-                if (player) player.close();
-            } catch (_) {}
-
-            status.textContent = mensagem;
-            status.hidden = !mensagem;
-
-            resolve();
-        }
+        clearTimeout(timer);
 
         try {
+            if (sintetizador) sintetizador.close();
+        } catch (_) {}
 
-            const config =
-                SpeechSDK.SpeechConfig.fromSubscription(
-                    speechChave,
-                    speechRegion
-                );
+        return true;
+    }
 
-            config.speechSynthesisLanguage = "pt-BR";
+    function informarErro(mensagem) {
 
-            config.speechSynthesisVoiceName =
-                "pt-BR-FranciscaNeural";
+        if (!finalizar()) return;
 
-            player = new SpeechSDK.SpeakerAudioDestination();
+        if (identificador === versaoAudio) {
+            statusAudio.textContent = mensagem;
+        }
+    }
 
-            player.onAudioStart = () => {
-                status.textContent = "Reproduzindo resposta...";
-            };
+    try {
 
-            player.onAudioEnd = () => {
-                finalizar("");
-            };
-
-            const audio =
-                SpeechSDK.AudioConfig.fromSpeakerOutput(player);
-
-            sintetizador = new SpeechSDK.SpeechSynthesizer(
-                config,
-                audio
+        const config =
+            SpeechSDK.SpeechConfig.fromSubscription(
+                speechChave,
+                speechRegion
             );
 
-            timer = setTimeout(() => {
+        config.speechSynthesisLanguage = "pt-BR";
 
-                finalizar(
-                    "Tempo limite do áudio atingido. " +
-                    "A resposta escrita está disponível."
-                );
+        config.speechSynthesisVoiceName =
+            "pt-BR-FranciscaNeural";
 
-            }, 180000);
+        config.speechSynthesisOutputFormat =
+            SpeechSDK.SpeechSynthesisOutputFormat
+                .Riff24Khz16BitMonoPcm;
 
-            sintetizador.speakTextAsync(
+        // Gera o áudio sem depender do alto-falante do SDK.
 
-                texto,
+        sintetizador = new SpeechSDK.SpeechSynthesizer(
+            config,
+            null
+        );
 
-                resultado => {
+        const textoFalado = limparTexto(texto)
+            .replace(/["“”«»]/g, "")
+            .replace(/^[ \t]*[-•]\s+/gm, "");
+
+        timer = setTimeout(() => {
+
+            informarErro(
+                "Tempo limite do áudio atingido. " +
+                "A resposta escrita está disponível."
+            );
+
+        }, 60000);
+
+        sintetizador.speakTextAsync(
+
+            textoFalado,
+
+            resultado => {
+
+                if (encerrado) return;
+
+                if (
+                    resultado.reason ===
+                    SpeechSDK.ResultReason.SynthesizingAudioCompleted
+                    && resultado.audioData
+                    && resultado.audioData.byteLength > 0
+                ) {
+
+                    const arquivoAudio = new Blob(
+                        [resultado.audioData],
+                        { type: "audio/wav" }
+                    );
+
+                    finalizar();
+
+                    if (identificador !== versaoAudio) return;
+
+                    enderecoAudio =
+                        URL.createObjectURL(arquivoAudio);
+
+                    controleAudio.src = enderecoAudio;
+                    controleAudio.hidden = false;
+
+                    statusAudio.textContent =
+                        "Resposta em áudio disponível.";
+
+                    controleAudio.play().catch(() => {
+
+                        if (identificador !== versaoAudio) return;
+
+                        statusAudio.textContent =
+                            "Clique no controle de áudio para ouvir.";
+                    });
+
+                } else {
+
+                    let mensagem = "Não foi possível gerar o áudio.";
 
                     if (
-                        resultado.reason ===
-                        SpeechSDK.ResultReason.SynthesizingAudioCompleted
-                    ) {
-
-                        console.log("Áudio gerado com sucesso.");
-
-                    } else if (
                         resultado.reason ===
                         SpeechSDK.ResultReason.Canceled
                     ) {
@@ -606,32 +683,25 @@ function falarResposta(texto) {
                             SpeechSDK.SpeechSynthesisCancellationDetails
                                 .fromResult(resultado);
 
-                        finalizar(
-                            "Erro Azure Speech: " +
-                            detalhes.errorDetails
-                        );
-
-                    } else {
-
-                        finalizar(
-                            "Não foi possível gerar o áudio."
-                        );
+                        mensagem += " " + detalhes.errorDetails;
                     }
-                },
 
-                erro => {
-                    finalizar("Erro de áudio: " + erro);
+                    informarErro(mensagem);
                 }
-            );
+            },
 
-        } catch (erro) {
+            erro => {
+                informarErro("Erro de áudio: " + erro);
+            }
+        );
 
-            finalizar(
-                "Erro na síntese de voz: " +
-                erro.message
-            );
-        }
-    });
+    } catch (erro) {
+
+        informarErro(
+            "Erro na síntese de voz: " +
+            erro.message
+        );
+    }
 }
 
 
@@ -647,7 +717,6 @@ if (conversaAtual) {
 } else if (conversas.length > 0) {
 
     conversaAtual = conversas[0];
-
     mostrarChat();
     exibirConversa();
     salvarHistorico();
